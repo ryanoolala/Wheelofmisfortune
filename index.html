@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Wheel of Fortune</title>
+<style>
+  :root {
+    --gold: #ffd700;
+    --gold-dark: #b8860b;
+    --bg-1: #1a1a2e;
+    --bg-2: #16213e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    padding: 24px;
+    background: radial-gradient(ellipse at top, #2a2a4e, var(--bg-1) 60%, var(--bg-2));
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  h1 {
+    margin: 0 0 20px;
+    font-size: 38px;
+    color: var(--gold);
+    text-shadow: 0 2px 0 #5a4500, 0 6px 14px rgba(0, 0, 0, 0.6);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+  .layout {
+    display: flex;
+    gap: 32px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .panel {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    padding: 20px;
+    width: 300px;
+    backdrop-filter: blur(6px);
+  }
+  label {
+    display: block;
+    margin: 14px 0 6px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #c9c9d9;
+  }
+  textarea, input[type="number"] {
+    width: 100%;
+    background: #0f0f23;
+    color: #fff;
+    border: 1px solid #333;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-family: inherit;
+    font-size: 14px;
+  }
+  textarea {
+    height: 220px;
+    resize: vertical;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  textarea:focus, input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .btn {
+    width: 100%;
+    margin-top: 14px;
+    padding: 12px 16px;
+    border-radius: 999px;
+    border: none;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: transform 0.08s ease, filter 0.15s ease;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #ffe27a, #ffa500);
+    color: #2a1a00;
+    box-shadow: 0 4px 14px rgba(255, 165, 0, 0.35);
+  }
+  .btn-secondary {
+    background: linear-gradient(135deg, #4a5470, #303a55);
+    color: #fff;
+  }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.05); }
+  .btn:active:not(:disabled) { transform: translateY(0); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .stage {
+    position: relative;
+    width: 580px;
+    max-width: 92vw;
+    aspect-ratio: 1 / 1;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    filter: drop-shadow(0 12px 30px rgba(0, 0, 0, 0.55));
+  }
+  .pointer {
+    position: absolute;
+    top: -2%;
+    left: 50%;
+    width: 14%;
+    height: 18%;
+    transform-origin: 50% 18%;
+    transform: translateX(-50%) rotate(0deg);
+    pointer-events: none;
+    z-index: 5;
+    will-change: transform;
+  }
+  .pointer svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 4px 6px rgba(0,0,0,0.6)); }
+
+  .winner {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--gold);
+    min-height: 42px;
+    text-shadow: 0 0 12px rgba(255, 215, 0, 0.6);
+  }
+  .winner.show { animation: winnerPop 0.5s ease-out; }
+  @keyframes winnerPop {
+    0% { transform: scale(0.6); opacity: 0; }
+    60% { transform: scale(1.15); opacity: 1; }
+    100% { transform: scale(1); }
+  }
+  .hint {
+    margin-top: 8px;
+    font-size: 12px;
+    color: #8a8aa0;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+  <h1>Wheel of Fortune</h1>
+  <div class="layout">
+    <div class="panel">
+      <label for="names">Names (one per line)</label>
+      <textarea id="names" spellcheck="false">Alice
+Bob
+Charlie
+Dave
+Eve
+Frank
+Grace
+Hank</textarea>
+
+      <label for="stoppers">Stoppers per name</label>
+      <input id="stoppers" type="number" value="3" min="3" max="12" />
+
+      <button id="apply" class="btn btn-secondary">Apply Names</button>
+      <button id="spin" class="btn btn-primary">Spin!</button>
+
+      <p class="hint">Each name gets multiple peg stopping points so the wheel never lands on a boundary. The pointer flexes and clicks against every peg as it passes.</p>
+    </div>
+
+    <div>
+      <div class="stage">
+        <canvas id="wheel" width="1200" height="1200"></canvas>
+        <div class="pointer" id="pointer">
+          <svg viewBox="0 0 100 130" preserveAspectRatio="xMidYMin meet">
+            <defs>
+              <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#ff5b5b"/>
+                <stop offset="100%" stop-color="#a30b0b"/>
+              </linearGradient>
+            </defs>
+            <circle cx="50" cy="22" r="14" fill="#ffd700" stroke="#7a5a00" stroke-width="2"/>
+            <path d="M 32 26 L 68 26 L 50 120 Z" fill="url(#pg)" stroke="#5a0000" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M 50 30 L 50 110" stroke="rgba(255,255,255,0.4)" stroke-width="2"/>
+          </svg>
+        </div>
+      </div>
+      <div class="winner" id="winner"></div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  const canvas = document.getElementById("wheel");
+  const ctx = canvas.getContext("2d");
+  const pointer = document.getElementById("pointer");
+  const winnerEl = document.getElementById("winner");
+  const namesInput = document.getElementById("names");
+  const stoppersInput = document.getElementById("stoppers");
+  const applyBtn = document.getElementById("apply");
+  const spinBtn = document.getElementById("spin");
+
+  const W = canvas.width;
+  const H = canvas.height;
+  const cx = W / 2;
+  const cy = H / 2;
+  const radius = Math.min(W, H) / 2 - 30;
+
+  let names = [];
+  let stoppersPerName = 3;
+  let angle = 0;
+  let spinning = false;
+  let lastBumpBin = 0;
+  let audioCtx = null;
+
+  // ------------- Audio: synthesized "click" -------------
+  function getAudio() {
+    if (!audioCtx) {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctor();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+
+  // Quick noise burst + pitched ping = classic flapper-on-peg clack.
+  function playClick(intensity) {
+    const ac = getAudio();
+    const t = ac.currentTime;
+    const gain = Math.max(0.15, Math.min(1, intensity || 0.7));
+
+    // 1) noise slap
+    const buf = ac.createBuffer(1, 2048, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) {
+      const decay = Math.pow(1 - i / data.length, 2.5);
+      data[i] = (Math.random() * 2 - 1) * decay;
+    }
+    const noise = ac.createBufferSource();
+    noise.buffer = buf;
+
+    const bp = ac.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1500 + Math.random() * 800;
+    bp.Q.value = 5;
+
+    const ng = ac.createGain();
+    ng.gain.setValueAtTime(0.55 * gain, t);
+    ng.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+
+    noise.connect(bp).connect(ng).connect(ac.destination);
+    noise.start(t);
+    noise.stop(t + 0.09);
+
+    // 2) pitched wooden ping
+    const osc = ac.createOscillator();
+    osc.type = "triangle";
+    const f0 = 800 + Math.random() * 250;
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(f0 * 0.45, t + 0.04);
+
+    const og = ac.createGain();
+    og.gain.setValueAtTime(0.28 * gain, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+
+    osc.connect(og).connect(ac.destination);
+    osc.start(t);
+    osc.stop(t + 0.06);
+  }
+
+  // ------------- Pointer bump animation (JS-driven) -------------
+  let bumpKick = 0;     // current peak deflection in radians
+  let bumpVel = 0;
+  function triggerBump(intensity) {
+    const k = Math.max(0.18, Math.min(0.5, 0.18 + intensity * 0.32));
+    bumpKick = Math.max(bumpKick, k);
+    bumpVel = -k * 6;
+  }
+  // spring decay loop, runs always
+  let lastTs = 0;
+  function pointerLoop(ts) {
+    const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
+    lastTs = ts;
+    // Spring toward 0
+    const stiffness = 320;
+    const damping = 18;
+    const accel = -stiffness * bumpKick - damping * bumpVel;
+    bumpVel += accel * dt;
+    bumpKick += bumpVel * dt;
+    if (Math.abs(bumpKick) < 0.0005 && Math.abs(bumpVel) < 0.01) {
+      bumpKick = 0;
+      bumpVel = 0;
+    }
+    pointer.style.transform = "translateX(-50%) rotate(" + (bumpKick * 180 / Math.PI).toFixed(2) + "deg)";
+    requestAnimationFrame(pointerLoop);
+  }
+  requestAnimationFrame(pointerLoop);
+
+  // ------------- Wheel drawing -------------
+  const PALETTE = [
+    "#e63946", "#f1a208", "#2a9d8f", "#264653", "#e76f51",
+    "#8338ec", "#ff006e", "#3a86ff", "#06d6a0", "#ffbe0b",
+    "#ef476f", "#118ab2", "#9b5de5", "#f15bb5"
+  ];
+
+  function drawWheel() {
+    ctx.clearRect(0, 0, W, H);
+    if (!names.length) return;
+    const N = names.length;
+    const segAngle = (Math.PI * 2) / N;
+    const totalStoppers = N * stoppersPerName;
+    const stopAngle = (Math.PI * 2) / totalStoppers;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    // Slices
+    for (let i = 0; i < N; i++) {
+      const start = i * segAngle - Math.PI / 2; // align slice 0 at top
+      const end = start + segAngle;
+      const grad = ctx.createRadialGradient(0, 0, radius * 0.2, 0, 0, radius);
+      const base = PALETTE[i % PALETTE.length];
+      grad.addColorStop(0, shade(base, 0.15));
+      grad.addColorStop(1, shade(base, -0.18));
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, radius, start, end);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.35)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    // Labels
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    const fontSize = Math.max(20, Math.min(56, 520 / N));
+    ctx.font = "700 " + fontSize + "px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    for (let i = 0; i < N; i++) {
+      ctx.save();
+      ctx.rotate(i * segAngle - Math.PI / 2 + segAngle / 2);
+      ctx.shadowColor = "rgba(0,0,0,0.7)";
+      ctx.shadowBlur = 8;
+      ctx.fillText(names[i], radius - 36, 0);
+      ctx.restore();
+    }
+
+    // Stopper pegs — placed at midpoints of each sub-slot so they sit
+    // unambiguously inside one name's slice.
+    const pegRadius = Math.max(10, radius * 0.022);
+    for (let i = 0; i < totalStoppers; i++) {
+      const a = (i + 0.5) * stopAngle - Math.PI / 2;
+      const px = Math.cos(a) * (radius - pegRadius - 4);
+      const py = Math.sin(a) * (radius - pegRadius - 4);
+      const pg = ctx.createRadialGradient(px - pegRadius * 0.3, py - pegRadius * 0.3, pegRadius * 0.1, px, py, pegRadius);
+      pg.addColorStop(0, "#ffffff");
+      pg.addColorStop(1, "#bdbdbd");
+      ctx.beginPath();
+      ctx.arc(px, py, pegRadius, 0, Math.PI * 2);
+      ctx.fillStyle = pg;
+      ctx.fill();
+      ctx.strokeStyle = "#222";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+
+    // Outer rim
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 6, 0, Math.PI * 2);
+    ctx.strokeStyle = "#ffd700";
+    ctx.lineWidth = 10;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 12, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(0,0,0,0.5)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Hub
+    const hub = ctx.createRadialGradient(cx - 10, cy - 10, 4, cx, cy, 60);
+    hub.addColorStop(0, "#fff7c0");
+    hub.addColorStop(1, "#b8860b");
+    ctx.beginPath();
+    ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+    ctx.fillStyle = hub;
+    ctx.fill();
+    ctx.strokeStyle = "#3a2a00";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+    ctx.fillStyle = "#3a2a00";
+    ctx.fill();
+  }
+
+  function shade(hex, amt) {
+    const h = hex.replace("#", "");
+    const r = parseInt(h.substring(0, 2), 16);
+    const g = parseInt(h.substring(2, 4), 16);
+    const b = parseInt(h.substring(4, 6), 16);
+    const f = (c) => Math.max(0, Math.min(255, Math.round(c + 255 * amt)));
+    return "rgb(" + f(r) + "," + f(g) + "," + f(b) + ")";
+  }
+
+  // ------------- Spin logic -------------
+  function applyNames() {
+    const list = namesInput.value.split("\n").map((s) => s.trim()).filter(Boolean);
+    if (list.length < 2) {
+      alert("Please enter at least 2 names.");
+      return;
+    }
+    names = list;
+    stoppersPerName = Math.max(3, Math.min(12, parseInt(stoppersInput.value, 10) || 3));
+    angle = 0;
+    winnerEl.textContent = "";
+    winnerEl.classList.remove("show");
+    drawWheel();
+  }
+
+  // Returns an integer that increments by 1 each time the wheel rotates by
+  // one stopAngle — used to detect peg crossings.
+  function bumpBin(a, stopAngle) {
+    return Math.floor(-a / stopAngle);
+  }
+
+  function spin() {
+    if (spinning || !names.length) return;
+    spinning = true;
+    spinBtn.disabled = true;
+    applyBtn.disabled = true;
+    winnerEl.textContent = "";
+    winnerEl.classList.remove("show");
+    getAudio(); // unlock on user gesture
+
+    const N = names.length;
+    const totalStoppers = N * stoppersPerName;
+    const segAngle = (Math.PI * 2) / N;
+    const stopAngle = (Math.PI * 2) / totalStoppers;
+
+    // Pick a winner uniformly (regardless of stoppers per name), then a
+    // random sub-peg within that name's slice.
+    const winnerIndex = Math.floor(Math.random() * N);
+    const subPeg = Math.floor(Math.random() * stoppersPerName);
+    const targetPeg = winnerIndex * stoppersPerName + subPeg;
+
+    // Slices and pegs are drawn rotated by -PI/2 so that slice 0 starts at
+    // the top. Peg targetPeg sits at wheel-relative angle:
+    //   (targetPeg + 0.5) * stopAngle - PI/2
+    // We want the wheel rotation `angle` such that this peg lands at the
+    // pointer (world angle = -PI/2):
+    //   (targetPeg + 0.5) * stopAngle - PI/2 + angle ≡ -PI/2  (mod 2PI)
+    //   angle ≡ -(targetPeg + 0.5) * stopAngle  (mod 2PI)
+    const finalMod = mod2pi(-(targetPeg + 0.5) * stopAngle);
+    const currentMod = mod2pi(angle);
+    let delta = finalMod - currentMod;
+    if (delta <= 0.0001) delta += Math.PI * 2;
+    const minRotations = 5 + Math.floor(Math.random() * 3);
+    const totalDelta = delta + minRotations * Math.PI * 2;
+
+    const startAngle = angle;
+    const endAngle = angle + totalDelta;
+    const duration = 5500 + Math.random() * 1800;
+    const startTime = performance.now();
+
+    lastBumpBin = bumpBin(angle, stopAngle);
+
+    function easeOutQuart(t) { return 1 - Math.pow(1 - t, 4); }
+
+    function frame(now) {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = easeOutQuart(t);
+      angle = startAngle + totalDelta * eased;
+
+      // Detect peg crossings
+      const binNow = bumpBin(angle, stopAngle);
+      let diff = binNow - lastBumpBin;
+      if (diff > 0) {
+        // Cap to avoid blasting audio if a frame is very long
+        diff = Math.min(diff, 6);
+        const speed = 1 - eased; // 1 → fast, 0 → slow
+        for (let k = 0; k < diff; k++) {
+          triggerBump(speed);
+          playClick(0.35 + speed * 0.65);
+        }
+        lastBumpBin = binNow;
+      }
+
+      drawWheel();
+
+      if (t < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        angle = endAngle;
+        drawWheel();
+        winnerEl.textContent = "🎉  " + names[winnerIndex] + "  🎉";
+        winnerEl.classList.add("show");
+        spinning = false;
+        spinBtn.disabled = false;
+        applyBtn.disabled = false;
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function mod2pi(a) {
+    const TAU = Math.PI * 2;
+    return ((a % TAU) + TAU) % TAU;
+  }
+
+  applyBtn.addEventListener("click", applyNames);
+  spinBtn.addEventListener("click", spin);
+  // Click anywhere on the wheel to spin too.
+  canvas.addEventListener("click", spin);
+
+  applyNames();
+})();
+</script>
+</body>
+</html>
